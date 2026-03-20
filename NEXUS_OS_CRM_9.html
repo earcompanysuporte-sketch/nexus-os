@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS OS</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d9488'/><text x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='system-ui' font-weight='900' font-size='17' fill='white'>N</text></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0f1117;--s0:#151720;--s1:#1a1d28;--s2:#1f2230;--s3:#262a3a;--s4:#2e3347;
+  --b0:#1f2230;--b1:#282d3e;--b2:#343a50;--b3:#434a64;
+  --t0:#f1f2f6;--t1:#c8cad6;--t2:#959ab0;--t3:#6b7089;--t4:#4f5470;--t5:#3b3f56;
+  --accent:#0d9488;--accentL:#2dd4bf;--accentG:rgba(13,148,136,.1);
+  --blue:#579bfc;--blueG:rgba(87,155,252,.08);
+  --green:#00c875;--greenG:rgba(0,200,117,.08);
+  --orange:#fdab3d;--orangeG:rgba(253,171,61,.08);
+  --red:#e2445c;--redG:rgba(226,68,92,.08);
+  --purple:#a25ddc;--yellow:#cab641;--pink:#ff158a;--lime:#9cd326;--grey:#c4c4c4;
+  --f:'Figtree',system-ui,sans-serif;
+}
+html{font-size:14px}
+body{font-family:var(--f);background:var(--bg);color:var(--t1);line-height:1.55;-webkit-font-smoothing:antialiased;overflow:hidden;height:100vh}
+#root{height:100vh}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--b2);border-radius:3px}
+input,select,textarea,button{font-family:var(--f)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue)!important;box-shadow:0 0 0 3px var(--blueG)!important}
+::selection{background:rgba(87,155,252,.25)}
+@keyframes fi{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes toast-in{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+.fi{animation:fi .25s ease}.pop{animation:pop .18s ease}
+[draggable=true]{cursor:grab}
+[draggable=true]:active{cursor:grabbing}
+</style>
+</head>
+<body><div id="root"></div>
+<script type="text/babel">
+const{useState,useEffect,useCallback,useMemo}=React;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const td=()=>new Date().toISOString().split("T")[0];
+const MN=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const ds=d=>{if(!d)return"—";const p=d.split("-");return p.length===3?MN[+p[1]-1]+" "+Number(p[2]):"—"};
+const df=d=>{if(!d)return"—";const p=d.split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:"—"};
+const $=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const mr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
+const LS={g(k){try{return JSON.parse(localStorage.getItem("nxc_"+k))}catch{return null}},s(k,v){try{localStorage.setItem("nxc_"+k,JSON.stringify(v))}catch{}}};
+
+/* ═══ CRM STAGES ═══ */
+const STAGES=["1° Contato","Qualificação","Agendamento","Proposta enviada","Contrato enviado","Entrada pago","Fechamentos pendentes","Winner","Perdido"];
+const STC={"1° Contato":"#959ab0","Qualificação":"#579bfc","Agendamento":"#a25ddc","Proposta enviada":"#fdab3d","Contrato enviado":"#579bfc","Entrada pago":"#00c875","Fechamentos pendentes":"#cab641","Winner":"#0d9488","Perdido":"#e2445c"};
+const STP={"1° Contato":10,"Qualificação":30,"Agendamento":50,"Proposta enviada":80,"Contrato enviado":90,"Entrada pago":95,"Fechamentos pendentes":90,"Winner":100};
+
+/* ═══ CLIENT STATUS ═══ */
+const CLS={pv:"Pend. Validação",at:"Ativo",pa:"Pausado",ch:"Churned"};
+const CLC={pv:"#fdab3d",at:"#00c875",pa:"#959ab0",ch:"#e2445c"};
+
+/* ═══ BILLING STATUS ═══ */
+const BLS={pe:"Pendente",pg:"Paga",vc:"Vencida",in:"Inadimplente"};
+const BLC={pe:"#fdab3d",pg:"#00c875",vc:"#e2445c",in:"#e2445c"};
+const FPAG=["Boleto","PIX","Cartão","Transferência"];
+
+/* ═══ UI COMPONENTS ═══ */
+const Badge=({c,ch,big})=><span style={{background:c+"18",color:c,fontSize:big?12:10.5,fontWeight:600,padding:big?"4px 12px":"2px 9px",borderRadius:big?6:5,whiteSpace:"nowrap"}}>{ch}</span>;
+
+const KPI=({label,value,color="var(--t0)",sub,icon})=>(
+  <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,padding:"16px 18px",position:"relative",overflow:"hidden"}}>
+    {icon&&<div style={{position:"absolute",top:12,right:14,fontSize:22,opacity:.12}}>{icon}</div>}
+    <div style={{fontSize:10,textTransform:"uppercase",letterSpacing:1.8,color:"var(--t4)",marginBottom:6,fontWeight:600}}>{label}</div>
+    <div style={{fontSize:26,fontWeight:800,color,letterSpacing:-.8,lineHeight:1}}>{value}</div>
+    {sub&&<div style={{fontSize:11,color:"var(--t4)",marginTop:5}}>{sub}</div>}
+  </div>
+);
+
+const Modal=({title,onClose,children,w})=>(
+  <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.55)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:12,backdropFilter:"blur(2px)"}} onClick={onClose}>
+    <div onClick={e=>e.stopPropagation()} className="pop" style={{background:"var(--s0)",border:"1px solid var(--b1)",borderRadius:14,width:w||540,maxWidth:"97vw",maxHeight:"90vh",display:"flex",flexDirection:"column",boxShadow:"0 24px 64px rgba(0,0,0,.5)"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"14px 20px",borderBottom:"1px solid var(--b0)",flexShrink:0}}>
+        <h3 style={{fontSize:16,fontWeight:700}}>{title}</h3>
+        <button onClick={onClose} style={{background:"var(--s3)",border:"none",color:"var(--t3)",width:28,height:28,borderRadius:7,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14}}>✕</button>
+      </div>
+      <div style={{padding:20,overflow:"auto",flex:1}}>{children}</div>
+    </div>
+  </div>
+);
+
+const Inp=({l,...p})=><div style={{marginBottom:14}}>{l&&<label style={{display:"block",fontSize:10.5,color:"var(--t4)",marginBottom:4,fontWeight:600,textTransform:"uppercase",letterSpacing:1.2}}>{l}</label>}<input {...p} style={{width:"100%",padding:"9px 13px",background:"var(--s2)",border:"1px solid var(--b1)",borderRadius:8,color:"var(--t0)",fontSize:13,...(p.style||{})}}/></div>;
+
+const Sel=({l,opts,...p})=><div style={{marginBottom:14}}>{l&&<label style={{display:"block",fontSize:10.5,color:"var(--t4)",marginBottom:4,fontWeight:600,textTransform:"uppercase",letterSpacing:1.2}}>{l}</label>}<select {...p} style={{width:"100%",padding:"9px 13px",background:"var(--s2)",border:"1px solid var(--b1)",borderRadius:8,color:"var(--t0)",fontSize:13}}>{opts.map(o=>{const v=typeof o==="object"?o.v:o;const la=typeof o==="object"?o.l:o;return <option key={v} value={v}>{la}</option>})}</select></div>;
+
+const Toasts=({items,dis})=>items.length?<div style={{position:"fixed",top:14,right:14,zIndex:2000,display:"flex",flexDirection:"column",gap:8,maxWidth:360}}>
+  {items.map(n=><div key={n.id} style={{background:n.t==="ok"?"#052e16":n.t==="w"?"#2a1800":"#1a1535",border:`1px solid ${n.t==="ok"?"#00c87520":n.t==="w"?"#fdab3d20":"#579bfc20"}`,borderRadius:10,padding:"10px 14px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 8px 28px rgba(0,0,0,.4)",animation:"toast-in .25s ease"}}><span style={{fontSize:14}}>{n.t==="ok"?"✅":n.t==="w"?"⚠️":"🔔"}</span><span style={{fontSize:12,color:"var(--t0)",flex:1,lineHeight:1.4}}>{n.m}</span><button onClick={()=>dis(n.id)} style={{background:"none",border:"none",color:"var(--t5)",cursor:"pointer",fontSize:11}}>✕</button></div>)}
+</div>:null;
+
+/* ═══════════════ MAIN APP ═══════════════ */
+const DU=[{id:"u1",name:"Administrador",email:"admin@ear.com",pwd:"179585@",role:"admin"},{id:"u2",name:"Vendas",email:"vendas@ear.com",pwd:"vendendomuito2026",role:"vendas"},{id:"u3",name:"Administrativo",email:"adm@ear.com",pwd:"admearx2026",role:"adm"}];
+const ROLES={admin:{l:"Administrador",c:"var(--accent)",pages:["crm","cli","fin","arq","cfg"]},vendas:{l:"Vendas",c:"var(--blue)",pages:["crm"]},adm:{l:"Administrativo",c:"var(--green)",pages:["cli","fin"]}};
+
+function App(){
+  const[pg,setPg]=useState("crm");
+  const[leads,xL]=useState([]);
+  const[clients,xC]=useState([]);
+  const[contracts,xCt]=useState([]);
+  const[billing,xB]=useState([]);
+  const[archived,xAr]=useState([]);
+  const[users,xU]=useState(DU);
+  const[user,setUser]=useState(null);
+  const[md,setMd]=useState(null);
+  const[ts,xTs]=useState([]);
+  const[ld,setLd]=useState(false);
+  const[search,setSr]=useState("");
+  const[dragId,setDragId]=useState(null);
+
+  const toast=useCallback((m,t="i")=>{const id=uid();xTs(p=>[...p,{id,m,t}]);setTimeout(()=>xTs(p=>p.filter(n=>n.id!==id)),3500)},[]);
+
+  // LOAD / SAVE
+  useEffect(()=>{const d=LS.g("main");if(d){if(d.l)xL(d.l);if(d.c)xC(d.c);if(d.ct)xCt(d.ct);if(d.b)xB(d.b);if(d.ar)xAr(d.ar);if(d.u)xU(d.u)}const s=LS.g("session");if(s){setUser(s);const rp=ROLES[s.role]?.pages||[];setPg(rp[0]||"crm")}setLd(true)},[]);
+  useEffect(()=>{if(ld)LS.s("main",{l:leads,c:clients,ct:contracts,b:billing,ar:archived,u:users})},[leads,clients,contracts,billing,archived,users,ld]);
+
+  const login=useCallback((email,pwd)=>{const u=users.find(x=>x.email===email&&x.pwd===pwd);if(u){setUser(u);LS.s("session",u);const rp=ROLES[u.role]?.pages||[];setPg(rp[0]||"crm");toast(`Bem-vindo, ${u.name}!`,"ok");return true}return false},[users,toast]);
+  const logout=useCallback(()=>{setUser(null);LS.s("session",null);setPg("crm")},[]);
+  const can=useCallback(p=>user&&(ROLES[user.role]?.pages||[]).includes(p),[user]);
+
+  /* ═══ CORE FLOW: Winner → Client (pending approval) ═══ */
+  const markWon=useCallback(lid=>{
+    const l=leads.find(x=>x.id===lid);if(!l)return;
+    // Check if client already exists as active in financeiro
+    const existing=clients.find(c=>c.emp===l.e&&c.st==="at");
+    if(existing){
+      toast(`⚠️ "${l.e}" já existe como cliente ativo no financeiro. Exclua primeiro para recadastrar.`,"w");
+      xL(p=>p.map(x=>x.id===lid?{...x,st:"Winner"}:x));
+      setMd(null);
+      return;
+    }
+    xL(p=>p.map(x=>x.id===lid?{...x,st:"Winner"}:x));
+    const cid=uid();
+    xC(p=>[...p,{id:cid,emp:l.e,cont:l.co,email:l.em,tel:l.tel,cnpj:l.cnpj||"",seg:l.seg,serv:l.serv||"",tempo:l.tempo||"",fp:l.fp||"",st:"pv",hs:100,val:l.v||0,cr:td(),lid}]);
+    toast(`🏆 "${l.e}" ganho! Aguardando aprovação em Clientes.`,"ok");
+    setMd(null);
+    if(ROLES[user?.role]?.pages?.includes("cli"))setTimeout(()=>setPg("cli"),100);
+  },[leads,clients,user,toast]);
+
+  /* Approve client → create contract + billing → go to Financeiro */
+  const approveClient=useCallback(cid=>{
+    const c=clients.find(x=>x.id===cid);if(!c)return;
+    xC(p=>p.map(x=>x.id===cid?{...x,st:"at"}:x));
+    const ctid=uid();
+    xCt(p=>[...p,{id:ctid,cid,emp:c.emp,vm:+(c.val||0),vs:0,dv:10,fp:c.fp||"Boleto",st:"Ativo",vi:td(),serv:c.serv||"Serviço contratado",tempo:c.tempo||"Mensal",cr:td()}]);
+    xB(p=>[...p,{id:uid(),ctid,cid,emp:c.emp,ref:mr(),val:+(c.val||0),venc:td(),st:"pe",dp:"",cr:td()}]);
+    toast(`✅ "${c.emp}" aprovado! Contrato e cobrança gerados.`,"ok");
+    setTimeout(()=>setPg("fin"),100);
+  },[clients,toast]);
+
+  /* Reject client → remove client, put lead back as Perdido */
+  const rejectClient=useCallback(cid=>{
+    const c=clients.find(x=>x.id===cid);if(!c)return;
+    if(c.lid){xL(p=>p.map(x=>x.id===c.lid?{...x,st:"Perdido"}:x))}
+    xC(p=>p.filter(x=>x.id!==cid));
+    toast(`⚠️ "${c.emp}" recusado. Negócio movido para Perdidos no CRM.`,"w");
+    setTimeout(()=>setPg("crm"),100);
+  },[clients,toast]);
+
+  /* Archive client → move to archived list */
+  const archiveClient=useCallback(cid=>{
+    const c=clients.find(x=>x.id===cid);if(!c)return;
+    xAr(p=>[...p,{...c,archivedAt:td()}]);
+    xC(p=>p.filter(x=>x.id!==cid));
+    // Also archive related contracts
+    xCt(p=>p.map(x=>x.cid===cid?{...x,st:"Cancelado"}:x));
+    toast(`🗄️ "${c.emp}" movido para Arquivados.`,"w");
+  },[clients,toast]);
+
+  /* Restore client from archive */
+  const restoreClient=useCallback(cid=>{
+    const c=archived.find(x=>x.id===cid);if(!c)return;
+    xC(p=>[...p,{...c,st:"at",archivedAt:undefined}]);
+    xAr(p=>p.filter(x=>x.id!==cid));
+    toast(`♻️ "${c.emp}" restaurado como Ativo!`,"ok");
+  },[archived,toast]);
+
+  /* Move lead to new stage (used by drag-and-drop and buttons) */
+  const moveLead=useCallback((lid,newStage)=>{
+    if(newStage==="Winner"){markWon(lid);return}
+    xL(p=>p.map(x=>x.id===lid?{...x,st:newStage}:x));
+  },[markWon]);
+
+  /* ═══ METRICS ═══ */
+  const M=useMemo(()=>{
+    const ac=clients.filter(c=>c.st==="at");
+    const act=contracts.filter(c=>c.st==="Ativo");
+    const mrr=act.reduce((s,c)=>s+Number(c.vm||0),0);
+    const totalBilled=billing.reduce((s,b)=>s+Number(b.val||0),0);
+    const paid=billing.filter(b=>b.st==="pg").reduce((s,b)=>s+Number(b.val||0),0);
+    const overdue=billing.filter(b=>["vc","in"].includes(b.st));
+    const overdueAmt=overdue.reduce((s,b)=>s+Number(b.val||0),0);
+    const pipLeads=leads.filter(l=>!["Winner","Perdido"].includes(l.st));
+    const pipV=pipLeads.reduce((s,l)=>s+Number(l.v||0),0);
+    const won=leads.filter(l=>l.st==="Winner").length;
+    const conv=leads.length>0?((won/leads.length)*100).toFixed(1):"0";
+    const tick=act.length>0?mrr/act.length:0;
+    const churn=clients.filter(c=>c.st==="ch").length;
+    const churnR=clients.length>0?((churn/clients.length)*100).toFixed(1):"0";
+    const openBills=billing.filter(b=>b.st==="pe").reduce((s,b)=>s+Number(b.val||0),0);
+    const pv=clients.filter(c=>c.st==="pv").length;
+    return{ac:ac.length,mrr,paid,overdueAmt,overN:overdue.length,pipV,pipN:pipLeads.length,conv,tick,won,churnR,openBills,totalBilled,pv};
+  },[leads,clients,contracts,billing]);
+
+  /* ═══ NAV ═══ */
+  const NAV=[
+    {id:"crm",ic:"🎯",lb:"CRM Pipeline",bd:M.pipN,bc:"var(--blue)"},
+    {id:"cli",ic:"👥",lb:"Clientes",bd:M.pv||null,bc:M.pv?"var(--orange)":"var(--green)"},
+    {id:"fin",ic:"💰",lb:"Financeiro",bd:M.overN||null,bc:"var(--red)"},
+  ].filter(n=>can(n.id));
+
+  if(!ld)return <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",background:"var(--bg)",gap:10}}><div style={{width:36,height:36,borderRadius:9,background:"linear-gradient(135deg,var(--accent),var(--blue))",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,color:"#fff",fontSize:15}}>N</div><span style={{color:"var(--t4)",fontSize:13}}>Carregando...</span></div>;
+
+  /* ═══ LOGIN SCREEN ═══ */
+  if(!user)return(
+    <div style={{height:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"var(--bg)",padding:20}}>
+      <Toasts items={ts} dis={id=>xTs(p=>p.filter(n=>n.id!==id))}/>
+      <div className="pop" style={{background:"var(--s0)",border:"1px solid var(--b1)",borderRadius:18,width:400,maxWidth:"96vw",padding:"40px 36px",boxShadow:"0 24px 64px rgba(0,0,0,.5)",textAlign:"center"}}>
+        <div style={{width:52,height:52,borderRadius:14,background:"linear-gradient(135deg,var(--accent),var(--blue))",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,color:"#fff",fontSize:22,margin:"0 auto 16px"}}>N</div>
+        <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-.5,marginBottom:4}}>NEXUS OS</h1>
+        <p style={{fontSize:12,color:"var(--t5)",textTransform:"uppercase",letterSpacing:3,fontWeight:600,marginBottom:28}}>EAR Company</p>
+        <div style={{textAlign:"left"}}>
+          <Inp l="Email" id="lg_email" type="email" placeholder="seu@email.com"/>
+          <Inp l="Senha" id="lg_pwd" type="password" placeholder="••••••••"/>
+        </div>
+        <button onClick={()=>{
+          const email=document.getElementById("lg_email")?.value||"";
+          const pwd=document.getElementById("lg_pwd")?.value||"";
+          if(!email||!pwd){toast("Preencha email e senha","w");return}
+          if(!login(email,pwd)){toast("Email ou senha incorretos","w")}
+        }} style={{width:"100%",padding:"12px",borderRadius:10,border:"none",background:"linear-gradient(135deg,var(--accent),var(--blue))",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",marginTop:6}}>Entrar</button>
+      </div>
+    </div>
+  );
+
+  return(
+    <div style={{display:"flex",height:"100vh"}}>
+      <Toasts items={ts} dis={id=>xTs(p=>p.filter(n=>n.id!==id))}/>
+
+      {/* ═══ SIDEBAR ═══ */}
+      <aside style={{width:220,minWidth:220,background:"var(--s0)",borderRight:"1px solid var(--b0)",display:"flex",flexDirection:"column"}}>
+        {/* Logo */}
+        <div style={{padding:"18px 16px",borderBottom:"1px solid var(--b0)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <div style={{width:32,height:32,borderRadius:9,background:"linear-gradient(135deg,var(--accent),var(--blue))",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,color:"#fff",fontSize:14}}>N</div>
+            <div>
+              <div style={{fontWeight:800,fontSize:15.5,letterSpacing:-.5,color:"var(--t0)"}}>NEXUS OS</div>
+              <div style={{fontSize:9,color:"var(--t5)",textTransform:"uppercase",letterSpacing:2.5,fontWeight:600}}>EAR Company</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <nav style={{flex:1,padding:"10px 8px",overflow:"auto"}}>
+          <div style={{fontSize:9,textTransform:"uppercase",letterSpacing:2.5,color:"var(--t5)",padding:"6px 10px 6px",fontWeight:700}}>Módulos</div>
+          {NAV.map(n=>(
+            <button key={n.id} onClick={()=>{setPg(n.id);setSr("")}} style={{
+              display:"flex",alignItems:"center",gap:9,width:"100%",padding:"10px 12px",borderRadius:9,border:"none",
+              background:pg===n.id?"var(--blueG)":"transparent",
+              color:pg===n.id?"var(--blue)":"var(--t2)",
+              fontSize:13,fontWeight:pg===n.id?600:450,fontFamily:"inherit",marginBottom:2,textAlign:"left",cursor:"pointer",transition:"all .15s"
+            }}>
+              <span style={{fontSize:16,width:24,textAlign:"center"}}>{n.ic}</span>
+              <span style={{flex:1}}>{n.lb}</span>
+              {n.bd>0&&<span style={{fontSize:9.5,padding:"1px 8px",borderRadius:10,fontWeight:700,background:(n.bc||"var(--blue)")+"15",color:n.bc||"var(--blue)"}}>{n.bd}</span>}
+            </button>
+          ))}
+
+          {/* Quick Stats */}
+          <div style={{fontSize:9,textTransform:"uppercase",letterSpacing:2.5,color:"var(--t5)",padding:"20px 10px 6px",fontWeight:700}}>Resumo</div>
+          <div style={{padding:"0 10px",fontSize:11.5,color:"var(--t3)",lineHeight:2.2}}>
+            <div style={{display:"flex",justifyContent:"space-between"}}><span>Faturamento</span><strong style={{color:"var(--green)"}}>{$(M.mrr)}</strong></div>
+            <div style={{display:"flex",justifyContent:"space-between"}}><span>Pipeline</span><strong style={{color:"var(--blue)"}}>{$(M.pipV)}</strong></div>
+            <div style={{display:"flex",justifyContent:"space-between"}}><span>Conversão</span><strong style={{color:"var(--accentL)"}}>{M.conv}%</strong></div>
+            <div style={{display:"flex",justifyContent:"space-between"}}><span>Clientes</span><strong style={{color:"var(--t1)"}}>{M.ac}</strong></div>
+          </div>
+        </nav>
+
+        {/* Sidebar bottom: user + links */}
+        <div style={{borderTop:"1px solid var(--b0)",padding:"6px 8px"}}>
+          {can("arq")&&<button onClick={()=>{setPg("arq");setSr("")}} style={{display:"flex",alignItems:"center",gap:6,width:"100%",padding:"7px 10px",borderRadius:7,border:"none",background:pg==="arq"?"rgba(226,68,92,.08)":"transparent",color:pg==="arq"?"var(--red)":"var(--t5)",fontSize:11,fontFamily:"inherit",cursor:"pointer",marginBottom:1}}>🗄️ Arquivados {archived.length>0&&<span style={{marginLeft:"auto",fontSize:9,background:"var(--red)15",color:"var(--red)",padding:"0 6px",borderRadius:8,fontWeight:700}}>{archived.length}</span>}</button>}
+          {can("cfg")&&<button onClick={()=>{setPg("cfg");setSr("")}} style={{display:"flex",alignItems:"center",gap:6,width:"100%",padding:"7px 10px",borderRadius:7,border:"none",background:pg==="cfg"?"rgba(13,148,136,.08)":"transparent",color:pg==="cfg"?"var(--accent)":"var(--t5)",fontSize:11,fontFamily:"inherit",cursor:"pointer",marginBottom:1}}>⚙️ Configurações</button>}
+        </div>
+        <div style={{padding:"8px 10px",borderTop:"1px solid var(--b0)",display:"flex",alignItems:"center",gap:8}}>
+          <div style={{width:28,height:28,borderRadius:"50%",background:ROLES[user.role]?.c||"var(--t4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,color:"#fff",fontWeight:700,flexShrink:0}}>{user.name.charAt(0)}</div>
+          <div style={{flex:1,overflow:"hidden"}}>
+            <div style={{fontSize:11.5,fontWeight:600,color:"var(--t0)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user.name}</div>
+            <div style={{fontSize:9.5,color:ROLES[user.role]?.c||"var(--t4)",fontWeight:600}}>{ROLES[user.role]?.l||user.role}</div>
+          </div>
+          <button onClick={logout} title="Sair" style={{background:"var(--s3)",border:"none",color:"var(--t4)",width:26,height:26,borderRadius:6,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,flexShrink:0}}>↪</button>
+        </div>
+      </aside>
+
+      {/* ═══ MAIN ═══ */}
+      <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
+        {/* CONTENT */}
+        <div style={{flex:1,overflow:pg==="crm"?"hidden":"auto",display:pg==="crm"?"flex":"block",flexDirection:"column"}} className="fi" key={pg}>
+
+          {/* ════════════════ CRM PIPELINE ════════════════ */}
+          {pg==="crm"&&(
+            <div style={{display:"flex",flexDirection:"column",height:"100%"}}>
+              {/* CRM Toolbar */}
+              <div style={{padding:"10px 18px",borderBottom:"1px solid var(--b0)",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",flexShrink:0,background:"var(--s0)"}}>
+                <div style={{display:"flex",alignItems:"center",gap:7}}>
+                  <span style={{fontSize:16}}>📊</span>
+                  <span style={{fontSize:15,fontWeight:700,color:"var(--t0)"}}>Negócios</span>
+                  <span style={{fontSize:11,fontWeight:700,color:"var(--blue)",background:"var(--blueG)",padding:"2px 9px",borderRadius:8}}>{leads.length}</span>
+                </div>
+                <div style={{flex:1}}/>
+                <input value={search} onChange={e=>setSr(e.target.value)} placeholder="🔍 Pesquisar negócios..." style={{width:220,padding:"7px 12px",background:"var(--s2)",border:"1px solid var(--b1)",borderRadius:8,color:"var(--t1)",fontSize:12}}/>
+                <button onClick={()=>setMd({t:"newLead"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"8px 18px",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",display:"flex",alignItems:"center",gap:5}}>+ Adicionar negócio</button>
+              </div>
+
+              {/* Pipeline */}
+              {leads.length===0?(
+                <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",color:"var(--t4)",padding:40}}>
+                  <div style={{fontSize:56,marginBottom:16,opacity:.25}}>🎯</div>
+                  <div style={{fontSize:18,fontWeight:700,color:"var(--t2)",marginBottom:6}}>Pipeline vazio</div>
+                  <div style={{fontSize:13,color:"var(--t4)",marginBottom:20,textAlign:"center",maxWidth:320}}>Adicione negócios ao funil para acompanhar oportunidades e fechar mais vendas.</div>
+                  <button onClick={()=>setMd({t:"newLead"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:9,padding:"10px 24px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>+ Primeiro Negócio</button>
+                </div>
+              ):(
+                <div style={{flex:1,display:"flex",overflowX:"auto",background:"var(--bg)"}}>
+                  {STAGES.map(stage=>{
+                    const sl=leads.filter(l=>l.st===stage&&(search?l.e.toLowerCase().includes(search.toLowerCase()):true));
+                    const tv=sl.reduce((s,l)=>s+Number(l.v||0),0);
+                    const prob=STP[stage]||50;
+                    const wv=tv*(prob/100);
+                    return(
+                      <div key={stage}
+                        onDragOver={e=>{e.preventDefault();e.currentTarget.style.background="rgba(13,148,136,.06)"}}
+                        onDragLeave={e=>{e.currentTarget.style.background="transparent"}}
+                        onDrop={e=>{e.preventDefault();e.currentTarget.style.background="transparent";if(dragId){moveLead(dragId,stage);setDragId(null)}}}
+                        style={{minWidth:225,flex:1,display:"flex",flexDirection:"column",borderRight:"1px solid var(--b0)",transition:"background .2s"}}>
+                        {/* Column Header */}
+                        <div style={{padding:"10px 12px",borderBottom:`2.5px solid ${STC[stage]}`,background:"var(--s1)",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+                          <div style={{display:"flex",alignItems:"center",gap:7}}>
+                            <span style={{fontSize:13,fontWeight:700,color:"var(--t0)"}}>{stage}</span>
+                            <span style={{fontSize:11,fontWeight:600,color:"var(--t3)",background:"var(--s3)",padding:"1px 8px",borderRadius:10}}>{sl.length}</span>
+                          </div>
+                        </div>
+
+                        {/* Cards */}
+                        <div style={{flex:1,overflow:"auto",padding:"8px 6px",display:"flex",flexDirection:"column",gap:6,minHeight:60}}>
+                          {sl.map(lead=>(
+                            <div key={lead.id}
+                              draggable
+                              onDragStart={e=>{setDragId(lead.id);e.dataTransfer.effectAllowed="move";e.currentTarget.style.opacity=".5"}}
+                              onDragEnd={e=>{e.currentTarget.style.opacity="1";setDragId(null)}}
+                              onClick={()=>setMd({t:"lead",l:lead})}
+                              style={{
+                                background:"var(--s1)",border:"1px solid var(--b1)",borderRadius:9,padding:"13px 14px",
+                                cursor:"grab",transition:"all .15s",borderLeft:`3.5px solid ${STC[stage]}`,userSelect:"none"
+                              }}
+                              onMouseEnter={e=>{if(!dragId){e.currentTarget.style.borderColor="var(--b3)";e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 4px 16px rgba(0,0,0,.25)"}}}
+                              onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--b1)";e.currentTarget.style.transform="none";e.currentTarget.style.boxShadow="none"}}>
+                              {/* Drag handle */}
+                              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
+                                <div style={{fontSize:13,fontWeight:700,color:"var(--accentL)",lineHeight:1.3,flex:1}}>{lead.e}</div>
+                                <span style={{color:"var(--t5)",fontSize:10,cursor:"grab",padding:"0 2px",flexShrink:0}} title="Arraste para mover">⠿</span>
+                              </div>
+                              {/* Info */}
+                              <div style={{fontSize:11.5,color:"var(--t2)",lineHeight:1.85}}>
+                                {lead.v>0&&<div>Valor: <strong style={{color:"var(--t0)"}}>{$(lead.v)}</strong></div>}
+                                {lead.df&&<div>Fechamento: {ds(lead.df)}</div>}
+                                {lead.pr&&<div style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Proprietário: {lead.pr}</div>}
+                                {lead.cnpj&&<div style={{fontFamily:"monospace",fontSize:10.5}}>CNPJ: {lead.cnpj}</div>}
+                                {lead.serv&&<div style={{color:"var(--accentL)"}}>{lead.serv} · {lead.tempo||""}</div>}
+                                {lead.fp&&<div>Pagamento: {lead.fp}</div>}
+                                <div style={{color:"var(--t3)"}}>Criado: {ds(lead.cr)}</div>
+                              </div>
+                              {/* Contact */}
+                              {lead.co&&<div style={{marginTop:8,display:"flex",alignItems:"center",gap:6}}>
+                                <span style={{width:22,height:22,borderRadius:"50%",background:"var(--accentG)",border:"1.5px solid var(--accent)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9.5,color:"var(--accentL)",fontWeight:700}}>{lead.co.charAt(0).toUpperCase()}</span>
+                                <span style={{fontSize:11,color:"var(--t2)"}}>{lead.co}</span>
+                              </div>}
+                              {/* Actions */}
+                              <div style={{display:"flex",gap:5,marginTop:10,justifyContent:"flex-end"}}>
+                                {["📋","⭐","💬","📎"].map((ic,i)=><span key={i} style={{width:24,height:24,borderRadius:5,background:"var(--s3)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,cursor:"pointer",opacity:.4,transition:"opacity .12s"}} onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity=".4"}>{ic}</span>)}
+                              </div>
+                            </div>
+                          ))}
+                          {sl.length===0&&dragId&&<div style={{padding:"20px 10px",textAlign:"center",fontSize:11,color:"var(--t5)",border:"2px dashed var(--b2)",borderRadius:8,margin:4}}>Solte aqui</div>}
+                        </div>
+
+                        {/* Footer */}
+                        <div style={{padding:"9px 12px",borderTop:"1px solid var(--b0)",background:"var(--s1)",flexShrink:0}}>
+                          <div style={{fontSize:11,color:"var(--t1)"}}>
+                            <strong style={{color:STC[stage]}}>{$(tv)}</strong> <span style={{color:"var(--t4)"}}>| Valor total</span>
+                          </div>
+                          <div style={{fontSize:10.5,color:"var(--t4)",marginTop:2}}>
+                            <strong>{$(wv)}</strong> ({prob}%) | Valor ponderado
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ════════════════ CLIENTES ════════════════ */}
+          {pg==="cli"&&(
+            <div style={{padding:"24px 28px",maxWidth:1200}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22,flexWrap:"wrap",gap:12}}>
+                <div>
+                  <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-.5,marginBottom:3}}>Clientes</h1>
+                  <p style={{color:"var(--t4)",fontSize:13}}>{clients.length} cadastrados · {M.ac} ativos</p>
+                </div>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <input value={search} onChange={e=>setSr(e.target.value)} placeholder="🔍 Buscar cliente..." style={{width:200,padding:"7px 12px",background:"var(--s2)",border:"1px solid var(--b1)",borderRadius:8,color:"var(--t1)",fontSize:12}}/>
+                  <button onClick={()=>setMd({t:"newCli"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"8px 18px",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5}}>+ Cadastrar Cliente</button>
+                </div>
+              </div>
+
+              {/* KPIs */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:12,marginBottom:24}}>
+                <KPI label="Clientes Ativos" value={M.ac} color="var(--green)" icon="👥"/>
+                <KPI label="Faturamento" value={$(M.mrr)} color="var(--green)" icon="💰"/>
+                <KPI label="Ticket Médio" value={$(M.tick)} color="var(--blue)" icon="📊"/>
+                <KPI label="Perdidos" value={clients.filter(c=>c.st==="ch").length} color={clients.filter(c=>c.st==="ch").length>0?"var(--red)":"var(--green)"} icon="📉"/>
+              </div>
+
+              {clients.length===0?(
+                <div style={{textAlign:"center",padding:"50px 20px",color:"var(--t4)"}}>
+                  <div style={{fontSize:44,marginBottom:12,opacity:.25}}>👥</div>
+                  <div style={{fontSize:15,fontWeight:600,color:"var(--t3)",marginBottom:6}}>Nenhum cliente</div>
+                  <div style={{fontSize:12.5,maxWidth:340,margin:"0 auto",marginBottom:16}}>Clientes podem ser cadastrados manualmente ou criados automaticamente quando negócios são marcados como <strong style={{color:"var(--accentL)"}}>Winner</strong> no CRM.</div>
+                  <button onClick={()=>setMd({t:"newCli"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"9px 20px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>+ Cadastrar Primeiro Cliente</button>
+                </div>
+              ):(
+                <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                      <thead>
+                        <tr style={{background:"var(--s2)"}}>
+                          {["Empresa","Contato","Status","Valor/mês","Health Score","Segmento","Desde","Ações"].map(h=>
+                            <th key={h} style={{textAlign:"left",padding:"11px 15px",fontSize:10.5,color:"var(--t4)",fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>{h}</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clients.filter(c=>search?c.emp.toLowerCase().includes(search.toLowerCase()):true).map(c=>(
+                          <tr key={c.id} style={{borderTop:"1px solid var(--b0)",transition:"background .1s"}} onMouseEnter={e=>e.currentTarget.style.background="var(--s2)"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                            <td style={{padding:"11px 15px"}}><div style={{fontWeight:600,color:"var(--t0)"}}>{c.emp}</div>{c.cnpj&&<div style={{fontSize:10.5,color:"var(--t4)",fontFamily:"monospace"}}>{c.cnpj}</div>}</td>
+                            <td style={{padding:"11px 15px",color:"var(--t2)"}}><div>{c.cont||"—"}</div><div style={{fontSize:11,color:"var(--t4)"}}>{c.email||""}</div>{c.tel&&<div style={{fontSize:10.5,color:"var(--t5)"}}>{c.tel}</div>}</td>
+                            <td style={{padding:"11px 15px"}}><Badge c={CLC[c.st]} ch={CLS[c.st]}/></td>
+                            <td style={{padding:"11px 15px",fontWeight:700,color:"var(--t0)"}}>{$(c.val)}</td>
+                            <td style={{padding:"11px 15px"}}><span style={{fontWeight:800,fontSize:15,color:c.hs>=70?"var(--green)":c.hs>=40?"var(--orange)":"var(--red)"}}>{c.hs}</span><span style={{fontSize:10,color:"var(--t4)",marginLeft:4}}>/100</span></td>
+                            <td style={{padding:"11px 15px",color:"var(--t3)",fontSize:12}}>{c.seg||"—"}</td>
+                            <td style={{padding:"11px 15px",color:"var(--t3)",fontSize:12}}>{df(c.cr)}</td>
+                            <td style={{padding:"11px 15px"}}>
+                              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+                                <button onClick={()=>setMd({t:"editCli",c})} style={{background:"var(--s3)",border:"1px solid var(--b2)",borderRadius:6,color:"var(--t2)",padding:"4px 10px",fontSize:10.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>Editar</button>
+                                {c.st==="pv"&&<button onClick={()=>approveClient(c.id)} style={{background:"var(--greenG)",border:"1px solid var(--green)20",borderRadius:6,color:"var(--green)",padding:"4px 10px",fontSize:10.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>✓ Aprovar</button>}
+                                {c.st==="pv"&&<button onClick={()=>rejectClient(c.id)} style={{background:"var(--redG)",border:"1px solid var(--red)20",borderRadius:6,color:"var(--red)",padding:"4px 10px",fontSize:10.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>✕ Recusar</button>}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ════════════════ FINANCEIRO ════════════════ */}
+          {pg==="fin"&&(
+            <div style={{padding:"24px 28px",maxWidth:1200}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22,flexWrap:"wrap",gap:12}}>
+                <div>
+                  <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-.5,marginBottom:3}}>Financeiro</h1>
+                  <p style={{color:"var(--t4)",fontSize:13}}>Contratos, cobranças e recebíveis</p>
+                </div>
+                <button onClick={()=>setMd({t:"newBill"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"8px 18px",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>+ Nova Cobrança</button>
+              </div>
+
+              {/* KPIs */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(170px,1fr))",gap:12,marginBottom:28}}>
+                <KPI label="Faturamento" value={$(M.mrr)} color="var(--green)" icon="📈"/>
+                <KPI label="Recebido" value={$(M.paid)} color="var(--accentL)" icon="✅"/>
+                <KPI label="Em Aberto" value={$(M.openBills)} color="var(--orange)" icon="⏳"/>
+                <KPI label="Inadimplente" value={$(M.overdueAmt)} color={M.overN>0?"var(--red)":"var(--green)"} sub={`${M.overN} cobrança${M.overN!==1?"s":""}`} icon="⚠️"/>
+                <KPI label="Clientes Pausados" value={clients.filter(c=>c.st==="pa").length} color={clients.filter(c=>c.st==="pa").length>0?"var(--orange)":"var(--green)"} icon="⏸️"/>
+                <KPI label="Clientes Ativos" value={clients.filter(c=>c.st==="at").length} color="var(--blue)" icon="👥"/>
+              </div>
+
+              {/* CONTRATOS */}
+              <div style={{marginBottom:32}}>
+                <h3 style={{fontSize:15,fontWeight:700,marginBottom:12,color:"var(--t2)",display:"flex",alignItems:"center",gap:8}}>📄 Contratos <span style={{fontSize:11,color:"var(--t4)",fontWeight:500}}>{contracts.length}</span></h3>
+                {contracts.length===0?(
+                  <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,padding:"28px 20px",textAlign:"center",color:"var(--t4)",fontSize:13}}>Contratos são gerados quando um cliente é aprovado na aba Clientes.</div>
+                ):(
+                  <div style={{display:"flex",flexDirection:"column",gap:8}}>
+                    {contracts.map(ct=>(
+                      <div key={ct.id} style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:10,padding:"14px 18px",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10}}>
+                        <div>
+                          <div style={{fontSize:14,fontWeight:700,color:"var(--t0)",marginBottom:2}}>{ct.emp}</div>
+                          <div style={{fontSize:11.5,color:"var(--t3)"}}>Desde {df(ct.vi)} · {ct.serv} · {ct.tempo||"Mensal"} · {ct.fp}</div>
+                        </div>
+                        <div style={{display:"flex",alignItems:"center",gap:12}}>
+                          <span style={{fontSize:18,fontWeight:800,color:"var(--green)"}}>{$(ct.vm)}<span style={{fontSize:11,fontWeight:500,color:"var(--t4)"}}>/mês</span></span>
+                          <Badge c={ct.st==="Ativo"?"var(--green)":"var(--red)"} ch={ct.st} big/>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* GESTÃO ADMINISTRATIVA DE CLIENTES */}
+              {clients.filter(c=>c.st!=="pv").length>0&&<div style={{marginBottom:32}}>
+                <h3 style={{fontSize:15,fontWeight:700,marginBottom:12,color:"var(--t2)",display:"flex",alignItems:"center",gap:8}}>⚙️ Gestão Administrativa <span style={{fontSize:11,color:"var(--t4)",fontWeight:500}}>{clients.filter(c=>c.st!=="pv").length} clientes</span></h3>
+                <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                      <thead>
+                        <tr style={{background:"var(--s2)"}}>
+                          {["Cliente","Status","Valor/mês","Health","Ações"].map(h=>
+                            <th key={h} style={{textAlign:"left",padding:"11px 15px",fontSize:10.5,color:"var(--t4)",fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>{h}</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clients.filter(c=>c.st!=="pv").map(c=>(
+                          <tr key={c.id} style={{borderTop:"1px solid var(--b0)"}}>
+                            <td style={{padding:"11px 15px"}}><div style={{fontWeight:600,color:"var(--t0)"}}>{c.emp}</div><div style={{fontSize:11,color:"var(--t4)"}}>{c.cont||""}</div></td>
+                            <td style={{padding:"11px 15px"}}><Badge c={CLC[c.st]} ch={CLS[c.st]}/></td>
+                            <td style={{padding:"11px 15px",fontWeight:700}}>{$(c.val)}</td>
+                            <td style={{padding:"11px 15px"}}><span style={{fontWeight:800,fontSize:15,color:c.hs>=70?"var(--green)":c.hs>=40?"var(--orange)":"var(--red)"}}>{c.hs}</span></td>
+                            <td style={{padding:"11px 15px"}}>
+                              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+                                {c.st==="at"&&<button onClick={()=>{xC(p=>p.map(x=>x.id===c.id?{...x,st:"pa"}:x));toast("Cliente pausado")}} style={{background:"var(--s3)",border:"1px solid var(--b2)",borderRadius:6,color:"var(--t2)",padding:"4px 10px",fontSize:10.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>Pausar</button>}
+                                {(c.st==="pa"||c.st==="ch")&&<button onClick={()=>{xC(p=>p.map(x=>x.id===c.id?{...x,st:"at",hs:c.st==="ch"?70:x.hs}:x));toast("Cliente reativado!","ok")}} style={{background:"var(--greenG)",border:"1px solid var(--green)20",borderRadius:6,color:"var(--green)",padding:"4px 10px",fontSize:10.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Reativar</button>}
+                                {c.st!=="ch"&&<button onClick={()=>{xC(p=>p.map(x=>x.id===c.id?{...x,st:"ch"}:x));toast("Cliente churned","w")}} style={{background:"var(--redG)",border:"1px solid var(--red)20",borderRadius:6,color:"var(--red)",padding:"4px 10px",fontSize:10.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Churn</button>}
+                                <button onClick={()=>archiveClient(c.id)} style={{background:"var(--s3)",border:"1px solid var(--b2)",borderRadius:6,color:"var(--t4)",padding:"4px 10px",fontSize:10.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>🗄️ Excluir</button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>}
+
+              {/* COBRANÇAS */}
+              <div>
+                <h3 style={{fontSize:15,fontWeight:700,marginBottom:12,color:"var(--t2)",display:"flex",alignItems:"center",gap:8}}>💳 Cobranças <span style={{fontSize:11,color:"var(--t4)",fontWeight:500}}>{billing.length}</span></h3>
+                {billing.length===0?(
+                  <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,padding:"28px 20px",textAlign:"center",color:"var(--t4)",fontSize:13}}>Cobranças são geradas junto com contratos.</div>
+                ):(
+                  <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,overflow:"hidden"}}>
+                    <div style={{overflowX:"auto"}}>
+                      <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                        <thead>
+                          <tr style={{background:"var(--s2)"}}>
+                            {["Cliente","Referência","Valor","Vencimento","Status","Ações"].map(h=>
+                              <th key={h} style={{textAlign:"left",padding:"11px 15px",fontSize:10.5,color:"var(--t4)",fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>{h}</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {billing.map(b=>(
+                            <tr key={b.id} style={{borderTop:"1px solid var(--b0)"}}>
+                              <td style={{padding:"11px 15px",fontWeight:600,color:"var(--t0)"}}>{b.emp}</td>
+                              <td style={{padding:"11px 15px",color:"var(--t3)",fontFamily:"monospace",fontSize:12}}>{b.ref}</td>
+                              <td style={{padding:"11px 15px",fontWeight:700}}>{$(b.val)}</td>
+                              <td style={{padding:"11px 15px",color:"var(--t3)"}}>{df(b.venc)}</td>
+                              <td style={{padding:"11px 15px"}}><Badge c={BLC[b.st]} ch={BLS[b.st]}/></td>
+                              <td style={{padding:"11px 15px"}}>
+                                <div style={{display:"flex",gap:6}}>
+                                  {b.st!=="pg"&&<button onClick={()=>{xB(p=>p.map(x=>x.id===b.id?{...x,st:"pg",dp:td()}:x));toast("Baixa realizada!","ok")}} style={{background:"var(--green)",color:"#fff",border:"none",borderRadius:6,padding:"5px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>✓ Dar Baixa</button>}
+                                  {b.st==="pe"&&<button onClick={()=>xB(p=>p.map(x=>x.id===b.id?{...x,st:"vc"}:x))} style={{background:"var(--orangeG)",color:"var(--orange)",border:"1px solid var(--orange)20",borderRadius:6,padding:"5px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Vencer</button>}
+                                  {b.st==="vc"&&<button onClick={()=>xB(p=>p.map(x=>x.id===b.id?{...x,st:"in"}:x))} style={{background:"var(--redG)",color:"var(--red)",border:"1px solid var(--red)20",borderRadius:6,padding:"5px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Inadimplir</button>}
+                                  <button onClick={()=>{if(confirm("Tem certeza que quer excluir essa cobrança?")){const pwd=prompt("Digite a senha para excluir:");if(pwd==="EARX"){xB(p=>p.filter(x=>x.id!==b.id));toast("Cobrança excluída","w")}else if(pwd!==null){toast("Senha incorreta","w")}}}} style={{background:"var(--s3)",border:"1px solid var(--b2)",borderRadius:6,color:"var(--t4)",padding:"5px 12px",fontSize:11,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>🗑️</button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════ ARQUIVADOS ════════════════ */}
+          {pg==="arq"&&(
+            <div style={{padding:"24px 28px",maxWidth:1200}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22,flexWrap:"wrap",gap:12}}>
+                <div>
+                  <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-.5,marginBottom:3}}>🗄️ Arquivados</h1>
+                  <p style={{color:"var(--t4)",fontSize:13}}>{archived.length} cliente{archived.length!==1?"s":""} arquivado{archived.length!==1?"s":""}</p>
+                </div>
+              </div>
+
+              {archived.length===0?(
+                <div style={{textAlign:"center",padding:"60px 20px",color:"var(--t4)"}}>
+                  <div style={{fontSize:48,marginBottom:14,opacity:.2}}>🗄️</div>
+                  <div style={{fontSize:16,fontWeight:600,color:"var(--t3)",marginBottom:6}}>Nenhum cliente arquivado</div>
+                  <div style={{fontSize:13,maxWidth:340,margin:"0 auto"}}>Clientes excluídos da Gestão Administrativa aparecerão aqui. Você pode restaurá-los a qualquer momento.</div>
+                </div>
+              ):(
+                <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                      <thead>
+                        <tr style={{background:"var(--s2)"}}>
+                          {["Empresa","Contato","Último Status","Valor/mês","Arquivado em","Ações"].map(h=>
+                            <th key={h} style={{textAlign:"left",padding:"11px 15px",fontSize:10.5,color:"var(--t4)",fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>{h}</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {archived.map(c=>(
+                          <tr key={c.id} style={{borderTop:"1px solid var(--b0)"}}>
+                            <td style={{padding:"11px 15px"}}><div style={{fontWeight:600,color:"var(--t0)"}}>{c.emp}</div>{c.cnpj&&<div style={{fontSize:10.5,color:"var(--t4)",fontFamily:"monospace"}}>{c.cnpj}</div>}</td>
+                            <td style={{padding:"11px 15px",color:"var(--t2)"}}><div>{c.cont||"—"}</div><div style={{fontSize:11,color:"var(--t4)"}}>{c.email||""}</div></td>
+                            <td style={{padding:"11px 15px"}}><Badge c={CLC[c.st]||"var(--t4)"} ch={CLS[c.st]||c.st}/></td>
+                            <td style={{padding:"11px 15px",fontWeight:700,color:"var(--t3)"}}>{$(c.val)}</td>
+                            <td style={{padding:"11px 15px",color:"var(--t4)",fontSize:12}}>{df(c.archivedAt)}</td>
+                            <td style={{padding:"11px 15px"}}>
+                              <div style={{display:"flex",gap:6}}>
+                                <button onClick={()=>restoreClient(c.id)} style={{background:"var(--greenG)",border:"1px solid var(--green)20",borderRadius:6,color:"var(--green)",padding:"5px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>♻️ Restaurar</button>
+                                <button onClick={()=>{if(confirm(`Excluir "${c.emp}" permanentemente?`)){xAr(p=>p.filter(x=>x.id!==c.id));toast("Excluído permanentemente","w")}}} style={{background:"var(--redG)",border:"1px solid var(--red)20",borderRadius:6,color:"var(--red)",padding:"5px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>🗑️ Excluir</button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ════════════════ CONFIGURAÇÕES ════════════════ */}
+          {pg==="cfg"&&can("cfg")&&(
+            <div style={{padding:"24px 28px",maxWidth:1000}}>
+              <div style={{marginBottom:22}}>
+                <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-.5,marginBottom:3}}>⚙️ Configurações</h1>
+                <p style={{color:"var(--t4)",fontSize:13}}>Gerenciar usuários e permissões de acesso</p>
+              </div>
+
+              {/* Current Users */}
+              <div style={{marginBottom:28}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+                  <h3 style={{fontSize:15,fontWeight:700,color:"var(--t2)"}}>👥 Usuários Cadastrados</h3>
+                  <button onClick={()=>setMd({t:"newUser"})} style={{background:"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"8px 16px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>+ Novo Usuário</button>
+                </div>
+                <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                      <thead>
+                        <tr style={{background:"var(--s2)"}}>
+                          {["Usuário","Email","Perfil","Acessos","Ações"].map(h=>
+                            <th key={h} style={{textAlign:"left",padding:"11px 15px",fontSize:10.5,color:"var(--t4)",fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>{h}</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users.map(u=>{
+                          const r=ROLES[u.role]||{};
+                          return(
+                            <tr key={u.id} style={{borderTop:"1px solid var(--b0)"}}>
+                              <td style={{padding:"11px 15px"}}>
+                                <div style={{display:"flex",alignItems:"center",gap:9}}>
+                                  <div style={{width:30,height:30,borderRadius:"50%",background:r.c||"var(--t4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,color:"#fff",fontWeight:700}}>{u.name.charAt(0)}</div>
+                                  <div><div style={{fontWeight:600,color:"var(--t0)"}}>{u.name}</div>{u.id===user.id&&<span style={{fontSize:9,color:"var(--accent)",fontWeight:600}}>(você)</span>}</div>
+                                </div>
+                              </td>
+                              <td style={{padding:"11px 15px",color:"var(--t2)",fontSize:12}}>{u.email}</td>
+                              <td style={{padding:"11px 15px"}}><Badge c={r.c||"var(--t4)"} ch={r.l||u.role}/></td>
+                              <td style={{padding:"11px 15px"}}>
+                                <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
+                                  {(r.pages||[]).map(p=>{const icons={crm:"🎯",cli:"👥",fin:"💰",arq:"🗄️",cfg:"⚙️"};return <span key={p} style={{fontSize:9.5,background:"var(--s3)",padding:"2px 7px",borderRadius:5,color:"var(--t2)"}}>{icons[p]||""} {p}</span>})}
+                                </div>
+                              </td>
+                              <td style={{padding:"11px 15px"}}>
+                                <div style={{display:"flex",gap:5}}>
+                                  <button onClick={()=>setMd({t:"editUser",u})} style={{background:"var(--s3)",border:"1px solid var(--b2)",borderRadius:6,color:"var(--t2)",padding:"4px 10px",fontSize:10.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>Editar</button>
+                                  {u.id!==user.id&&<button onClick={()=>{if(confirm(`Excluir "${u.name}"?`)){xU(p=>p.filter(x=>x.id!==u.id));toast("Usuário removido","w")}}} style={{background:"var(--redG)",border:"1px solid var(--red)20",borderRadius:6,color:"var(--red)",padding:"4px 10px",fontSize:10.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Excluir</button>}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* Roles Legend */}
+              <div style={{background:"var(--s1)",border:"1px solid var(--b0)",borderRadius:12,padding:18}}>
+                <h4 style={{fontSize:13,fontWeight:700,color:"var(--t2)",marginBottom:12}}>📋 Perfis de Acesso</h4>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
+                  {Object.entries(ROLES).map(([k,v])=>(
+                    <div key={k} style={{background:"var(--s2)",borderRadius:9,padding:"12px 14px",borderLeft:`3px solid ${v.c}`}}>
+                      <div style={{fontSize:13,fontWeight:700,color:v.c,marginBottom:6}}>{v.l}</div>
+                      <div style={{fontSize:11.5,color:"var(--t3)",lineHeight:1.8}}>
+                        {v.pages.map(p=>{const nm={crm:"CRM Pipeline",cli:"Clientes",fin:"Financeiro",arq:"Arquivados",cfg:"Configurações"};return <div key={p}>✓ {nm[p]||p}</div>})}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* ═══════ MODALS ═══════ */}
+
+      {/* NEW LEAD */}
+      {md?.t==="newLead"&&<Modal title="Adicionar Negócio" onClose={()=>setMd(null)} w={560}>
+        <div>
+          <Inp l="Nome do Negócio *" id="nl_e" required placeholder="Ex: Restaurante XYZ"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="Valor (R$)" id="nl_v" type="number" placeholder="12000" step="0.01"/>
+            <Inp l="Data de Fechamento" id="nl_df" type="date"/>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="Proprietário do Negócio" id="nl_pr" placeholder="Erik Alexandre"/>
+            <Sel l="Estágio Inicial" id="nl_st" opts={STAGES.map(s=>({v:s,l:s}))}/>
+          </div>
+          <Inp l="Contato Vinculado" id="nl_co" placeholder="Nome do contato principal"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="CNPJ" id="nl_cnpj" placeholder="00.000.000/0000-00"/>
+            <Inp l="Email" id="nl_em" type="email" placeholder="email@empresa.com"/>
+          </div>
+          <Inp l="Telefone" id="nl_tel" placeholder="(62) 99999-0000"/>
+          <Inp l="Segmento" id="nl_seg" placeholder="Gastronomia, Varejo..."/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+            <Sel l="Serviço Contratado" id="nl_serv" opts={[{v:"",l:"Selecione..."},{v:"Plano One",l:"Plano One"},{v:"Plano Duplo",l:"Plano Duplo"}]}/>
+            <Sel l="Tempo de Contrato" id="nl_tempo" opts={[{v:"Mensal",l:"Mensal"},{v:"Trimestral",l:"Trimestral"},{v:"Semestral",l:"Semestral"},{v:"Anual",l:"Anual"}]}/>
+            <Sel l="Forma de Pagamento" id="nl_fp" opts={[{v:"PIX",l:"PIX"},{v:"Cartão",l:"Cartão"},{v:"Boleto",l:"Boleto"}]}/>
+          </div>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:6}}>
+            <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+            <button type="button" onClick={()=>{
+              const g=id=>document.getElementById(id)?.value||"";
+              const nome=g("nl_e");
+              if(!nome){toast("Preencha o nome do negócio","w");return}
+              const newLead={id:uid(),e:nome,co:g("nl_co"),em:g("nl_em"),tel:g("nl_tel"),cnpj:g("nl_cnpj"),seg:g("nl_seg"),v:+g("nl_v")||0,st:g("nl_st")||"1° Contato",pr:g("nl_pr"),df:g("nl_df"),serv:g("nl_serv"),tempo:g("nl_tempo"),fp:g("nl_fp"),cr:td()};
+              xL(p=>[...p,newLead]);
+              setMd(null);
+              toast(`Negócio "${nome}" adicionado!`,"ok");
+            }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Criar Negócio</button>
+          </div>
+        </div>
+      </Modal>}
+
+      {/* LEAD DETAIL */}
+      {md?.t==="lead"&&(()=>{
+        const l=leads.find(x=>x.id===md.l.id)||md.l;
+        const si=STAGES.indexOf(l.st);
+        return <Modal title={l.e} onClose={()=>setMd(null)} w={660}>
+          {/* Progress bar */}
+          <div style={{marginBottom:20}}>
+            <div style={{display:"flex",gap:2,marginBottom:6}}>
+              {STAGES.filter(x=>x!=="Perdido").map((s,i)=>(
+                <div key={s} onClick={()=>{moveLead(l.id,s);if(s!=="Winner"){setMd({...md,l:{...l,st:s}})}}} style={{flex:1,height:7,borderRadius:4,background:i<=STAGES.filter(x=>x!=="Perdido").indexOf(l.st)?STC[s]:"var(--b1)",cursor:"pointer",transition:"all .2s"}} title={s}/>
+              ))}
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between"}}>
+              <span style={{fontSize:11,color:STC[l.st],fontWeight:600}}>{l.st}</span>
+              <span style={{fontSize:11,color:"var(--t4)"}}>{STP[l.st]||0}% probabilidade</span>
+            </div>
+          </div>
+
+          <div style={{display:"grid",gridTemplateColumns:window.innerWidth>600?"1fr 1fr":"1fr",gap:20}}>
+            {/* Left: Info */}
+            <div>
+              <div style={{background:"var(--s2)",borderRadius:10,padding:16}}>
+                <div style={{fontSize:12.5,lineHeight:2.4,color:"var(--t2)"}}>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Valor:</span><strong style={{color:"var(--green)"}}>{$(l.v)}</strong></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Fechamento:</span><span>{l.df?ds(l.df):"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Proprietário:</span><span>{l.pr||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Criado em:</span><span>{df(l.cr)}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Segmento:</span><span>{l.seg||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>CNPJ:</span><span style={{fontFamily:"monospace"}}>{l.cnpj||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Serviço:</span><span style={{color:l.serv?"var(--accentL)":"var(--t3)"}}>{l.serv||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Contrato:</span><span>{l.tempo||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Pagamento:</span><span>{l.fp||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Email:</span><span>{l.em||"—"}</span></div>
+                  <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:"var(--t4)"}}>Telefone:</span><span>{l.tel||"—"}</span></div>
+                </div>
+              </div>
+              {l.co&&<div style={{marginTop:14}}>
+                <div style={{fontSize:10,color:"var(--t4)",textTransform:"uppercase",letterSpacing:1.5,marginBottom:6,fontWeight:600}}>Contato</div>
+                <div style={{display:"flex",alignItems:"center",gap:9,padding:"10px 14px",background:"var(--s2)",borderRadius:9}}>
+                  <div style={{width:30,height:30,borderRadius:"50%",background:"var(--accentG)",border:"1.5px solid var(--accent)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,color:"var(--accentL)",fontWeight:700}}>{l.co.charAt(0).toUpperCase()}</div>
+                  <div><div style={{fontSize:13,fontWeight:600,color:"var(--t0)"}}>{l.co}</div>{l.em&&<div style={{fontSize:11,color:"var(--t4)"}}>{l.em}</div>}</div>
+                </div>
+              </div>}
+            </div>
+
+            {/* Right: Actions */}
+            <div>
+              <div style={{fontSize:10,color:"var(--t4)",textTransform:"uppercase",letterSpacing:1.5,marginBottom:10,fontWeight:600}}>Mover Negócio</div>
+              {!["Winner","Perdido"].includes(l.st)&&<div style={{display:"flex",flexDirection:"column",gap:7}}>
+                {si>=0&&si<STAGES.indexOf("Winner")&&<button onClick={()=>{moveLead(l.id,STAGES[si+1]);if(STAGES[si+1]!=="Winner"){setMd(null);toast(`→ ${STAGES[si+1]}`)}}} style={{background:STAGES[si+1]==="Winner"?"var(--green)":"var(--accent)",color:"#fff",border:"none",borderRadius:8,padding:"9px 16px",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>{STAGES[si+1]==="Winner"?"🏆 Marcar como Winner":`→ Avançar para ${STAGES[si+1]}`}</button>}
+                {si>0&&<button onClick={()=>{moveLead(l.id,STAGES[si-1]);setMd(null);toast(`← ${STAGES[si-1]}`)}} style={{background:"var(--s3)",color:"var(--t2)",border:"1px solid var(--b2)",borderRadius:8,padding:"8px 16px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>← Voltar para {STAGES[si-1]}</button>}
+                <button onClick={()=>{xL(p=>p.map(x=>x.id===l.id?{...x,st:"Perdido"}:x));setMd(null);toast("Negócio perdido","w")}} style={{background:"var(--redG)",color:"var(--red)",border:"1px solid var(--red)20",borderRadius:8,padding:"8px 16px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>✕ Marcar como Perdido</button>
+              </div>}
+              {l.st==="Winner"&&<div style={{padding:14,background:"var(--greenG)",borderRadius:9,textAlign:"center",border:"1px solid var(--green)20"}}><span style={{fontSize:14,fontWeight:700,color:"var(--green)"}}>🏆 Negócio Ganho</span><div style={{fontSize:11,color:"var(--t3)",marginTop:4}}>Aguardando aprovação na aba Clientes.</div></div>}
+              {l.st==="Perdido"&&<div style={{padding:14,background:"var(--redG)",borderRadius:9,textAlign:"center",border:"1px solid var(--red)20"}}><span style={{fontSize:14,fontWeight:700,color:"var(--red)"}}>✕ Negócio Perdido</span></div>}
+
+              <div style={{marginTop:22,paddingTop:14,borderTop:"1px solid var(--b1)"}}>
+                <button onClick={()=>{xL(p=>p.filter(x=>x.id!==l.id));setMd(null);toast("Negócio excluído","w")}} style={{background:"none",color:"var(--t5)",border:"none",fontSize:11.5,cursor:"pointer",fontFamily:"inherit",display:"flex",alignItems:"center",gap:5}}>🗑️ Excluir negócio</button>
+              </div>
+            </div>
+          </div>
+        </Modal>;
+      })()}
+
+      {/* NEW CLIENT POPUP */}
+      {md?.t==="newCli"&&<Modal title="Cadastrar Cliente" onClose={()=>setMd(null)} w={480}>
+        <div>
+          <Inp l="Nome da Empresa *" id="nc_emp" placeholder="Ex: Restaurante XYZ"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="CNPJ" id="nc_cnpj" placeholder="00.000.000/0000-00"/>
+            <Inp l="Valor Mensal (R$)" id="nc_val" type="number" placeholder="5000" step="0.01"/>
+          </div>
+          <Inp l="Contato Principal *" id="nc_cont" placeholder="Nome do contato"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="Email" id="nc_email" type="email" placeholder="email@empresa.com"/>
+            <Inp l="Telefone" id="nc_tel" placeholder="(62) 99999-0000"/>
+          </div>
+          <Inp l="Segmento" id="nc_seg" placeholder="Gastronomia, Varejo..."/>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:6}}>
+            <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+            <button type="button" onClick={()=>{
+              const g=id=>document.getElementById(id)?.value||"";
+              const nome=g("nc_emp");
+              if(!nome){toast("Preencha o nome da empresa","w");return}
+              xC(p=>[...p,{id:uid(),emp:nome,cont:g("nc_cont"),email:g("nc_email"),tel:g("nc_tel"),cnpj:g("nc_cnpj"),seg:g("nc_seg"),val:+g("nc_val")||0,st:"pv",hs:100,cr:td()}]);
+              toast(`Cliente "${nome}" cadastrado!`,"ok");setMd(null);
+            }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cadastrar</button>
+          </div>
+        </div>
+      </Modal>}
+
+      {/* EDIT CLIENT */}
+      {md?.t==="editCli"&&(()=>{
+        const c=clients.find(x=>x.id===md.c.id)||md.c;
+        return <Modal title={`Editar — ${c.emp}`} onClose={()=>setMd(null)} w={600}>
+          <div>
+            <div style={{fontSize:11,fontWeight:700,color:"var(--accent)",textTransform:"uppercase",letterSpacing:1.5,marginBottom:10}}>🏢 Empresa</div>
+            <Inp l="Razão Social *" id="ec_emp" defaultValue={c.emp}/>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Inp l="CNPJ" id="ec_cnpj" defaultValue={c.cnpj||""}/>
+              <Inp l="Segmento" id="ec_seg" defaultValue={c.seg||""}/>
+            </div>
+            <Inp l="Endereço" id="ec_end" defaultValue={c.end||""}/>
+            <div style={{fontSize:11,fontWeight:700,color:"var(--blue)",textTransform:"uppercase",letterSpacing:1.5,marginBottom:10,marginTop:16}}>👤 Contato</div>
+            <Inp l="Nome do Contato" id="ec_cont" defaultValue={c.cont||""}/>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Inp l="Email" id="ec_email" defaultValue={c.email||""}/>
+              <Inp l="Telefone" id="ec_tel" defaultValue={c.tel||""}/>
+            </div>
+            <div style={{fontSize:11,fontWeight:700,color:"var(--green)",textTransform:"uppercase",letterSpacing:1.5,marginBottom:10,marginTop:16}}>💰 Comercial</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Inp l="Valor Mensal (R$)" id="ec_val" type="number" defaultValue={c.val||0} step="0.01"/>
+              <Inp l="Health Score" id="ec_hs" type="number" defaultValue={c.hs||100} min="0" max="100"/>
+            </div>
+            <div style={{marginBottom:14}}><label style={{display:"block",fontSize:10.5,color:"var(--t4)",marginBottom:4,fontWeight:600,textTransform:"uppercase",letterSpacing:1.2}}>Observações</label><textarea id="ec_obs" defaultValue={c.obs||""} style={{width:"100%",padding:"9px 13px",background:"var(--s2)",border:"1px solid var(--b1)",borderRadius:8,color:"var(--t0)",fontSize:13,minHeight:60,resize:"vertical"}}/></div>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",paddingTop:10,borderTop:"1px solid var(--b0)"}}>
+              <button type="button" onClick={()=>{if(confirm("Excluir este cliente?")){xC(p=>p.filter(x=>x.id!==c.id));setMd(null);toast("Cliente excluído","w")}}} style={{background:"var(--redG)",color:"var(--red)",border:"1px solid var(--red)20",borderRadius:7,padding:"7px 14px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>🗑️ Excluir</button>
+              <div style={{display:"flex",gap:8}}>
+                <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+                <button type="button" onClick={()=>{
+                  const g=id=>document.getElementById(id)?.value||"";
+                  xC(p=>p.map(x=>x.id===c.id?{...x,emp:g("ec_emp")||x.emp,cont:g("ec_cont"),email:g("ec_email"),tel:g("ec_tel"),cnpj:g("ec_cnpj"),seg:g("ec_seg"),end:g("ec_end"),val:+g("ec_val")||x.val,hs:+g("ec_hs")||x.hs,obs:g("ec_obs")}:x));
+                  setMd(null);toast("Cliente atualizado!","ok");
+                }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Salvar</button>
+              </div>
+            </div>
+          </div>
+        </Modal>;
+      })()}
+
+      {/* NEW BILLING */}
+      {md?.t==="newBill"&&<Modal title="Nova Cobrança" onClose={()=>setMd(null)}>
+        <div>
+          {clients.length>0?
+            <Sel l="Cliente *" id="nb_cid" opts={clients.map(c=>({v:c.id,l:c.emp}))}/>
+            :<div style={{padding:"12px 14px",background:"var(--s2)",borderRadius:8,marginBottom:14,fontSize:12,color:"var(--t4)"}}>Nenhum cliente disponível. Feche negócios no CRM primeiro.</div>
+          }
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Inp l="Referência (YYYY-MM)" id="nb_ref" defaultValue={mr()} placeholder="2026-03"/>
+            <Inp l="Valor (R$) *" id="nb_val" type="number" placeholder="5000" step="0.01"/>
+          </div>
+          <Inp l="Vencimento *" id="nb_venc" type="date"/>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:6}}>
+            <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+            <button type="button" onClick={()=>{
+              const g=id=>document.getElementById(id)?.value||"";
+              const cid=g("nb_cid");const cl=clients.find(c=>c.id===cid);
+              const val=+g("nb_val");const ref=g("nb_ref");const venc=g("nb_venc");
+              if(!val||!venc){toast("Preencha valor e vencimento","w");return}
+              xB(p=>[...p,{id:uid(),cid,emp:cl?.emp||"Manual",ref:ref||mr(),val,venc,st:"pe",dp:"",cr:td()}]);
+              setMd(null);toast("Cobrança criada!","ok");
+            }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Criar Cobrança</button>
+          </div>
+        </div>
+      </Modal>}
+
+      {/* NEW USER */}
+      {md?.t==="newUser"&&<Modal title="Novo Usuário" onClose={()=>setMd(null)} w={460}>
+        <div>
+          <Inp l="Nome *" id="nu_name" placeholder="Nome completo"/>
+          <Inp l="Email *" id="nu_email" type="email" placeholder="usuario@ear.com"/>
+          <Inp l="Senha *" id="nu_pwd" type="password" placeholder="Mínimo 6 caracteres"/>
+          <Sel l="Perfil de Acesso *" id="nu_role" opts={Object.entries(ROLES).map(([k,v])=>({v:k,l:v.l}))}/>
+          <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:6}}>
+            <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+            <button type="button" onClick={()=>{
+              const g=id=>document.getElementById(id)?.value||"";
+              const name=g("nu_name"),email=g("nu_email"),pwd=g("nu_pwd"),role=g("nu_role");
+              if(!name||!email||!pwd){toast("Preencha todos os campos","w");return}
+              if(pwd.length<6){toast("Senha deve ter no mínimo 6 caracteres","w");return}
+              if(users.find(u=>u.email===email)){toast("Email já cadastrado","w");return}
+              xU(p=>[...p,{id:uid(),name,email,pwd,role}]);
+              setMd(null);toast(`Usuário "${name}" criado!`,"ok");
+            }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Criar Usuário</button>
+          </div>
+        </div>
+      </Modal>}
+
+      {/* EDIT USER */}
+      {md?.t==="editUser"&&(()=>{
+        const u=users.find(x=>x.id===md.u.id)||md.u;
+        return <Modal title={`Editar — ${u.name}`} onClose={()=>setMd(null)} w={460}>
+          <div>
+            <Inp l="Nome *" id="eu_name" defaultValue={u.name}/>
+            <Inp l="Email *" id="eu_email" type="email" defaultValue={u.email}/>
+            <Inp l="Nova Senha (deixe vazio para manter)" id="eu_pwd" type="password" placeholder="••••••••"/>
+            <Sel l="Perfil de Acesso" id="eu_role" defaultValue={u.role} opts={Object.entries(ROLES).map(([k,v])=>({v:k,l:v.l}))}/>
+            <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:6}}>
+              <button type="button" onClick={()=>setMd(null)} style={{padding:"8px 18px",borderRadius:8,border:"1px solid var(--b2)",background:"transparent",color:"var(--t2)",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+              <button type="button" onClick={()=>{
+                const g=id=>document.getElementById(id)?.value||"";
+                const name=g("eu_name"),email=g("eu_email"),pwd=g("eu_pwd"),role=g("eu_role");
+                if(!name||!email){toast("Preencha nome e email","w");return}
+                const dup=users.find(x=>x.email===email&&x.id!==u.id);
+                if(dup){toast("Email já usado por outro usuário","w");return}
+                xU(p=>p.map(x=>x.id===u.id?{...x,name,email,pwd:pwd||x.pwd,role}:x));
+                // Update current session if editing self
+                if(u.id===user.id){const up={...user,name,email,role};setUser(up);LS.s("session",up)}
+                setMd(null);toast(`"${name}" atualizado!`,"ok");
+              }} style={{padding:"8px 18px",borderRadius:8,border:"none",background:"var(--accent)",color:"#fff",fontSize:12.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Salvar</button>
+            </div>
+          </div>
+        </Modal>;
+      })()}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
